@@ -17,6 +17,8 @@ import tkinter.font as tkfont
 from tkinter import ttk, filedialog, messagebox
 
 import kino_core as core
+from ui_util import CheckList, ScrollFrame
+from version import __version__
 
 
 class App(ttk.Frame):
@@ -150,8 +152,8 @@ class App(ttk.Frame):
             row=0, column=3, sticky="w", padx=6)
 
         ttk.Label(self.opts, text="Audio tracks").grid(row=1, column=0, sticky="nw", pady=(6, 0))
-        self.audio_box = ttk.Frame(self.opts)
-        self.audio_box.grid(row=1, column=1, columnspan=3, sticky="w", pady=(6, 0))
+        self.audio_box = CheckList(self.opts, height=6, on_change=self._write_back)
+        self.audio_box.grid(row=1, column=1, columnspan=3, sticky="ew", pady=(6, 0))
 
         self.subs_var = tk.BooleanVar(value=True)
         ttk.Checkbutton(self.opts, text="Include all subtitles",
@@ -442,15 +444,8 @@ class App(ttk.Frame):
         self.fmt_var.set(it["container"])
         self.subs_var.set(it["subs"])
         # audio checkboxes
-        for w in self.audio_box.winfo_children():
-            w.destroy()
-        it["_audio_vars"] = []
-        for i, a in enumerate(it["ref_audios"]):
-            var = tk.BooleanVar(value=(i in it["audio_idx"]))
-            it["_audio_vars"].append(var)
-            ttk.Checkbutton(self.audio_box,
-                            text=f"{a['lang']} — {a['name']}",
-                            variable=var, command=self._write_back).pack(anchor="w")
+        self.audio_box.set_items([f"{x['lang']} — {x['name']}" for x in it["ref_audios"]],
+                                 [i in it["audio_idx"] for i in range(len(it["ref_audios"]))])
         self._set_opts_enabled(True)
         self._loading = False
 
@@ -474,8 +469,7 @@ class App(ttk.Frame):
             pass
         it["container"] = self.fmt_var.get()
         it["subs"] = self.subs_var.get()
-        it["audio_idx"] = {i for i, v in enumerate(it.get("_audio_vars", []))
-                           if v.get()}
+        it["audio_idx"] = set(self.audio_box.get())
         self._refresh_row(it)
 
     def _apply_to_all(self):
@@ -584,13 +578,15 @@ def main():
         return
 
     root = tk.Tk()
-    root.title("KDownloader")
-    root.geometry("720x760")
+    root.title(f"KDownloader {__version__}")
+    root.geometry("760x820")
     try:
         root.call("tk", "scaling", 2.0)
     except Exception:
         pass
-    App(root)
+    sf = ScrollFrame(root)          # whole window scrolls when content is taller
+    sf.pack(fill="both", expand=True)
+    App(sf.inner)
     root.mainloop()
 
 

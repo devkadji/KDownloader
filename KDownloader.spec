@@ -2,6 +2,9 @@
 # Bundles a static ffmpeg (vendor/ffmpeg) so no system ffmpeg is required.
 # Build:  pyinstaller --noconfirm KDownloader.spec
 
+import re as _re
+VERSION = _re.search(r'__version__ = "([^"]+)"', open("version.py").read()).group(1)
+
 block_cipher = None
 
 a = Analysis(
@@ -9,7 +12,7 @@ a = Analysis(
     pathex=[],
     binaries=[('vendor/ffmpeg', '.')],   # -> Contents/Frameworks/ffmpeg (sys._MEIPASS)
     datas=[],
-    hiddenimports=['kino_core', 'certifi'],
+    hiddenimports=['kino_core', 'certifi', 'ui_util', 'version'],
     hookspath=[],
     runtime_hooks=[],
     excludes=[],
@@ -40,7 +43,8 @@ app = BUNDLE(
     info_plist={
         'CFBundleName': 'KDownloader',
         'CFBundleDisplayName': 'KDownloader',
-        'CFBundleShortVersionString': '1.0.0',
+        'CFBundleShortVersionString': VERSION,
+        'CFBundleVersion': VERSION,
         'NSHighResolutionCapable': True,
         'LSMinimumSystemVersion': '11.0',
         'LSApplicationCategoryType': 'public.app-category.utilities',
