@@ -155,12 +155,12 @@ class Session:
         self.save()  # persist any refreshed/rotated cookies
         return data, r.geturl()
 
-    def post(self, url, data):
+    def post(self, url, data, headers=None):
         body = urllib.parse.urlencode(data).encode()
         req = urllib.request.Request(url, data=body, headers={
             "User-Agent": UA,
             "Content-Type": "application/x-www-form-urlencoded",
-            "Referer": url})
+            "Referer": url, **(headers or {})})
         with self.op.open(req, timeout=30) as r:
             return r.read().decode("utf-8", "replace"), r.geturl()
 
@@ -221,6 +221,53 @@ class Session:
         if "login-form[formcode]" not in html:
             raise RuntimeError("resend failed — start login again")
         return "code"
+
+    # -- per-device stream settings ----------------------------------------
+    # kino.watch keeps stream settings per device, and every browser login is
+    # a new device with 4K OFF, so the manifest tops out at 1080p until the
+    # device's "Поддержка 4K" flag is set (Устройства / /device).
+    def current_device_id(self):
+        html, _ = self.get(BASE + "/device")
+        for chunk in html.split('data-kp-device="')[1:]:
+            dev_id = re.match(r"(\d+)", chunk)
+            if dev_id and "Активный" in chunk:
+                return dev_id.group(1)
+        return None
+
+    def _device_form(self, dev_id):
+        html, _ = self.get(f"{BASE}/device/settings?id={dev_id}")
+        def selected(field):
+            m = re.search(r'name="DeviceSettings\[%s\]"[^>]*>(.*?)</select>' % field, html, re.S)
+            o = m and re.search(r'<option value="([^"]*)"[^>]*selected', m.group(1))
+            return o.group(1) if o else None
+        cb = re.search(r'<input type="checkbox"[^>]*name="DeviceSettings\[support4k\]"[^>]*>', html)
+        return {"csrf": self._csrf(html), "streamingType": selected("streamingType"),
+                "serverLocation": selected("serverLocation"),
+                "support4k": bool(cb and "checked" in cb.group(0))}
+
+    def set_4k(self, enable=True):
+        """Set this app session's device 4K flag. Returns 'already' or 'changed'."""
+        dev = self.current_device_id()
+        if not dev:
+            raise RuntimeError("could not identify this session's device on /device")
+        f = self._device_form(dev)
+        if f["support4k"] == enable:
+            return "already"
+        # Saved the way the site's own UI does it (ui.js): AJAX POST to
+        # /v1/device/<id>/settings, bare field names, CSRF as field + header.
+        data = {"support4k": "1" if enable else "0", "_csrf": f["csrf"]}
+        for k in ("streamingType", "serverLocation"):
+            if f[k] is not None:
+                data[k] = f[k]
+        body, _ = self.post(f"{BASE}/v1/device/{dev}/settings", data,
+                            {"X-Requested-With": "XMLHttpRequest", "X-CSRF-Token": f["csrf"]})
+        try:
+            r = json.loads(body)
+        except ValueError:
+            r = {}
+        if str(r.get("status")) != "200" or self._device_form(dev)["support4k"] != enable:
+            raise RuntimeError(r.get("error") or "kino.watch did not accept the 4K setting")
+        return "changed"
 
     def login_code(self, code):
         """Step 2. Submits the emailed code on the same session."""
@@ -289,6 +336,7 @@ def parse_master(text, base_url):
                     break
             videos.append({"height": h, "resolution": res,
                            "bandwidth": int(a.get("BANDWIDTH", 0)),
+                           "codecs": a.get("CODECS", ""),
                            "audio_group": a.get("AUDIO", ""),
                            "uri": absu(uri)})
     videos.sort(key=lambda v: v["height"], reverse=True)
@@ -397,6 +445,8 @@ def build_ffmpeg_cmd(video, audios, subs, out_path, container="mp4"):
         cmd += ["-map", f"{1 + len(audios) + k}:s:0"]
 
     cmd += ["-c:v", "copy", "-c:a", "copy", "-c:s", sub_codec]
+    if container == "mp4" and re.search(r"\b(hvc1|hev1)", video.get("codecs", "")):
+        cmd += ["-tag:v", "hvc1"]   # QuickTime only plays HEVC-in-MP4 tagged hvc1
     for k, a in enumerate(audios):
         cmd += [f"-metadata:s:a:{k}", f"language={a['lang']}",
                 f"-metadata:s:a:{k}", f"title={a['name']}"]

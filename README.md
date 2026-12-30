@@ -18,6 +18,10 @@ Features:
   are an all-or-nothing toggle.
 - **Real progress** — a size-and-time progress bar from ffmpeg's own `-progress`
   stream ("311 / ~517 MB · 44%"), plus per-row status.
+- **4K / UHD** — kino.watch keeps stream settings per *device*, and every login
+  is a new device with 4K off (so manifests stop at 1080p). With *Request 4K
+  (UHD) streams for this app* ticked (default), the app switches 4K on for its own
+  device after login, exactly like the toggle under Устройства → ⚙ → Поддержка 4K.
 - **Persistent login** — the site's 90-day `_identity`/`token` cookies are saved,
   so after the one-time email token you stay logged in for ~90 days (like the
   browser). Password in Keychain, session cookies on disk.

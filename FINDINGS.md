@@ -65,3 +65,16 @@ Verified: 1 video + 4 audio + 36 subtitles muxed to MKV, correct per-track
 A standalone macOS app (`dist/KDownloader.app`) + matching CLI — see `README.md`.
 Bundles a static arm64 ffmpeg; credentials in Keychain; resolution picker; all
 audio + all subs by default.
+
+## 4K / per-device stream settings
+
+- Stream type, server location and **4K support** are stored per *device*
+  (`/device`, "Устройства"). Each browser login creates a new browser-session
+  device with 4K **off**, so its manifest only lists ≤1080p even for titles
+  marked "UHD 4K" (e.g. 3840x1600, ~28 Mb/s H.264, own `audio2160` group).
+- The current session's card on `/device` carries the "Активный" pill; its
+  settings form is `GET /device/settings?id=<id>` (fields streamingType,
+  serverLocation, support4k). Saving is an AJAX
+  `POST /v1/device/<id>/settings` with bare field names + `_csrf`, headers
+  `X-Requested-With: XMLHttpRequest` and `X-CSRF-Token` → JSON `{status, settings}`.
+  A plain form POST to `/device/settings` is silently ignored.

@@ -79,6 +79,13 @@ class App(ttk.Frame):
         self.resend_btn.pack(side="left", padx=(6, 0))
         self.code_frame.grid_remove()
 
+        # kino.watch stores stream settings per device; each app login is a new
+        # device with 4K off, so the app sets its own device's 4K flag.
+        self.want_4k = tk.BooleanVar(value=cfg.get("want_4k", True))
+        ttk.Checkbutton(f, text="Request 4K (UHD) streams for this app",
+                        variable=self.want_4k, command=self._toggle_4k).grid(
+            row=4, column=1, columnspan=2, sticky="w", padx=6, pady=(6, 0))
+
     # ================================================================ QUEUE ==
     def _build_queue(self):
         f = ttk.LabelFrame(self, text="Downloads", padding=10)
@@ -297,9 +304,28 @@ class App(ttk.Frame):
             self.login_btn.configure(text="Log out", command=self._do_logout,
                                      state="normal")
             self.code_frame.grid_remove()
+            if self.want_4k.get():
+                self._apply_4k(True)
         else:
             self.login_btn.configure(text="Log in", command=self._do_login,
                                      state="normal")
+
+    def _toggle_4k(self):
+        cfg = core.load_config(); cfg["want_4k"] = self.want_4k.get(); core.save_config(cfg)
+        if self.logged_in:
+            self._apply_4k(self.want_4k.get())
+
+    def _apply_4k(self, enable):
+        def work():
+            try:
+                r = self.session.set_4k(enable)
+                if r == "changed":
+                    msg = (f"4K streams {'enabled' if enable else 'disabled'} for this "
+                           f"app's kino.watch device (re-add queued items to refresh).")
+                    self._post(lambda: self._logmsg(msg))
+            except Exception as e:
+                self._post(lambda e=e: self._logmsg(f"Could not change 4K setting: {e}"))
+        threading.Thread(target=work, daemon=True).start()
 
     def _check_session(self):
         ok = self.session.is_logged_in()
